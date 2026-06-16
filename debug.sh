@@ -41,7 +41,7 @@ if [ "$MODE" = "http" ]; then
   echo "主机: $HOST"
   echo "端口: $PORT"
   # 使用 PYTHONPATH 确保运行本地源代码
-  PYTHONPATH="$PWD/src" npx @modelcontextprotocol/inspector uv run -m china_stock_mcp --streamable-http --host $HOST --port $PORT
+  PYTHONPATH="$PWD/src" npx @modelcontextprotocol/inspector uv run -m china_stock_mcp --mcp --http $PORT
 else
   # 使用 PYTHONPATH 确保运行本地源代码
   PYTHONPATH="$PWD/src" npx @modelcontextprotocol/inspector uv run -m china_stock_mcp

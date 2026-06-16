@@ -43,7 +43,7 @@ echo 模式: %MODE%
 if "%MODE%"=="http" (
   echo 主机: %HOST%
   echo 端口: %PORT%
-  npx @modelcontextprotocol/inspector uvx china-stock-mcp --streamable-http --host %HOST% --port %PORT%
+  npx @modelcontextprotocol/inspector uv run --directory . python -m china_stock_mcp --mcp --http %PORT%
 ) else (
   npx @modelcontextprotocol/inspector uvx china-stock-mcp
 )
