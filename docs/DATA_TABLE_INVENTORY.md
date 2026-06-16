@@ -186,26 +186,61 @@ derived.index_constituents  → CREATE VIEW ... AS SELECT * FROM mcp.index_const
 | `margin.gpjy_data` | 21,196 | **中** | 个股融资融券 → 个股杠杆情绪，情绪栏加权因子 |
 | `derived.sector_style_daily` | 621,153 | **中** | 申万行业级风格日度 → 行业栏轮动检测，比 style_group_daily 粒度更细 |
 
-另有 6 张新表建议已提交数据侧审核（bond_spread、margin_daily、earnings_surprise 等），待数据侧反馈后更新。
+---
+
+## 十、新建表提案 — 数据侧反馈（2026-06-16）
+
+6 张新建表建议提交数据侧审核后，反馈如下（详见 `NEW_TABLES_FEEDBACK_20260616.md`）：
+
+### ✅ 接受（3 张）
+
+| 表 | 优先级 | 数据源 | 日采集成本 | 预估规模 |
+|---|--------|------|----------|---------|
+| `external.bond_spread` | **高** | `akshare.bond_zh_us_rate()` | 1 次 HTTP，4s | ~10,000 行（2002 年至今） |
+| `external.margin_daily` | 中 | `macro_china_market_margin_sh/sz` | 2 次 HTTP，2s | ~4,000 行（2016 年至今） |
+| `external.industry_fund_flow` | 中 | `stock_fund_flow_industry` | 1 次 HTTP | ~22,500 行/年 |
+
+**接入用途**：
+- `bond_spread`：中美利差 + 期限利差 → 宏观流动性维度，补充情绪栏
+- `margin_daily`：沪深两融日度汇总 → 替代 `margin.gpjy_data`（仅 20 天数据），杠杆情绪日度跟踪
+- `industry_fund_flow`：90 行业资金流向 → 行业栏主力资金检测，比 sector_style_daily 多资金维度
+
+### ✂️ 无需新建（2 张）
+
+| 表 | 原因 | 替代方案 |
+|---|------|---------|
+| `reference.benchmark_return` | `kline.index_kline` 已有沪深 300/中证 500 的 OHLCV，可直接计算日收益率 | 在 `_queries.py` 新增 `fetch_benchmark_return` 查询现有表 |
+| `derived.concentration_daily` | `kline.daily_kline` 有全市场成交额，可直接计算前 N 只占比 | 在 `_queries.py` 新增 `fetch_concentration` 查询现有表 |
+
+### ✂️ 放弃（1 张）
+
+| 表 | 致命障碍 |
+|---|---------|
+| `derived.earnings_surprise` | 无历史一致预期数据（akshare 仅提供当前快照）；单股调用 0.6s/只，全量需 50 分钟；仅年度预测无季度对齐 |
+
+**最小替代**：用 `stock_profit_forecast_em()` 全量快照 + `mcp.fundamental` TTM EPS 计算「盈利缺口」，但非严格 earnings surprise。
 
 ---
 
-## 十、汇总
+## 十一、汇总
 
 | 分类 | 数量 | 说明 |
 |------|------|------|
 | **MCP 直接查询** | 21 张 | _queries.py 34 个 fetch_* 函数引用 |
 | **MCP 物理存储（mcp.*）** | 5 张 | derived.* VIEW 的底层实体表，不可删除 |
-| **已确认待接入** | **7 张** | 数据库已存在，待 MCP 侧新增 fetch_* |
-| **数据侧审核中** | **6 张** | 建议新建表，已提交数据侧 |
-| **管线内部** | 14 张 | Dagster 读写，非 MCP 查询（原 19 张，减 5 张转入"待接入"） |
-| **未消费** | 10 张 | 管线写入但 MCP 未查询（原 12 张，减 2 张转入"待接入"） |
+| **已确认待接入 — 存量** | **7 张** | 数据库已存在，待统一接口对接 |
+| **新建表 — 已接受** | **3 张** | bond_spread、margin_daily、industry_fund_flow |
+| **新建表 — 无需新建** | **2 张** | 现有数据可满足，MCP 侧新增查询即可 |
+| **新建表 — 放弃** | **1 张** | earnings_surprise，无可用数据源 |
+| **管线内部** | 14 张 | Dagster 读写，非 MCP 查询 |
+| **未消费** | 10 张 | 管线写入但 MCP 未查询 |
 | **参考数据** | 6 张 | 静态/低频参考 |
 | **空表** | 1 张 | margin.scjy_data (0 行) |
 | **已清理** | 8 张 | mcp.* 冗余 VIEW（本次 DROP） |
 | **总计当前** | **64 对象** | 8 schema，56 BASE TABLE + 7 VIEW + 1 空表 |
+| **规划新增** | **+3 张** | bond_spread、margin_daily、industry_fund_flow |
 
-## 十一、与上版（2026-06-11）的关键差异
+## 十二、与上版（2026-06-11）的关键差异
 
 | 差异 | 旧结论 | 修正后 |
 |------|--------|--------|
@@ -214,11 +249,15 @@ derived.index_constituents  → CREATE VIEW ... AS SELECT * FROM mcp.index_const
 | chip_distribution 状态 | 列为废弃 | 确认有 derived.chip_distribution VIEW 引用 + **已确认接入管线** |
 | index_constituents 状态 | 列为废弃 | 确认有 derived.index_constituents VIEW 引用，属活跃表 |
 
-## 十二、本次更新（2026-06-16）
+## 十三、本次更新（2026-06-16）
 
 | 变更 | 说明 |
 |------|------|
-| 新增「已确认待接入」7 张 | chip_distribution、macro_money_supply、financial_data_range、index_valuation、margin.bkjy_data、margin.gpjy_data、sector_style_daily |
-| 新增「数据侧审核中」6 张 | bond_spread、margin_daily、earnings_surprise、industry_fund_flow、benchmark_return、concentration_daily |
+| 新增「已确认待接入 — 存量」7 张 | chip_distribution、macro_money_supply、financial_data_range、index_valuation、margin.bkjy_data、margin.gpjy_data、sector_style_daily |
+| 新建表提案获数据侧反馈 | 接受 3 张（bond_spread、margin_daily、industry_fund_flow），无需新建 2 张（benchmark_return、concentration_daily），放弃 1 张（earnings_surprise） |
 | 管线内部 19→14 | macro_money_supply、financial_data_range、index_valuation、sentiment_rating、sector_style_daily 转入「待接入」 |
 | 未消费 12→10 | margin.bkjy_data、margin.gpjy_data 转入「待接入」 |
+| 统一接口规格书 v1 | `docs/UNIFIED_DATA_INTERFACE.md`，4 入口架构初稿 |
+| 对抗审阅修正 | 15 项发现，全部归类处置 → v2 发布 |
+| 统一接口规格书 v2 | `docs/UNIFIED_DATA_INTERFACE.md`，列数精确化、行结构显式定义、SLA 分层、物化策略声明、分阶段交付 |
+| 清理计划不再逐表接入 | 改为数据侧聚合统一接口后一次性对接 |

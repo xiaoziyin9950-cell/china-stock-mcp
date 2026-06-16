@@ -12,3 +12,4 @@ wheels/
 .vscode/
 .roo/
 cache_data/
+data/
